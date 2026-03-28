@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Healthy Restaurant Recommender</title>
+    <style>
+        /* CSS Variables for Health-oriented Color Palette */
+        :root {
+            --primary-color: #4CAF50;
+            /* Fresh Green */
+            --primary-dark: #388E3C;
+            --background-color: #f4f7f6;
+            /* Very light subtle gray/green */
+            --text-color: #333333;
+            --card-bg: #ffffff;
+            --warning-color: #FF9800;
+            /* Soft Orange */
+            --danger-color: #e53935;
+            /* Polite Red for Warning */
+            --danger-bg: #ffebee;
+            --gray-light: #e0e0e0;
+            --gray-text: #757575;
+            --border-radius: 16px;
+        }
+
+        /* Base Styles (Mobile First) */
+        body {
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            margin: 0;
+            padding: 0;
+            background-color: var(--background-color);
+            color: var(--text-color);
+            line-height: 1.6;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        /* Loading State Overlay */
+        #loading-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(255, 255, 255, 0.95);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+        }
+
+        .spinner {
+            border: 4px solid var(--gray-light);
+            border-top: 4px solid var(--primary-color);
+            border-radius: 50%;
+            width: 48px;
+            height: 48px;
+            animation: spin 1s linear infinite;
+            margin-bottom: 16px;
+        }
+
+        @keyframes spin {
+            0% {
+                transform: rotate(0deg);
+            }
+
+            100% {
+                transform: rotate(360deg);
+            }
+        }
+
+        #loading-text {
+            font-size: 1.1rem;
+            color: var(--gray-text);
+            font-weight: 500;
+        }
+
+        /* Main App Container */
+        #app-container {
+            display: none;
+            /* Hidden until LIFF and API data are loaded */
+            max-width: 600px;
+            /* Constrain for desktop preview but optimal for mobile */
+            margin: 0 auto;
+            padding: 20px;
+        }
+
+        /* Header Section */
+        header {
+            background: linear-gradient(135deg, var(--primary-color), var(--primary-dark));
+            color: white;
+            padding: 24px 20px;
+            border-radius: var(--border-radius);
+            margin-bottom: 24px;
+            box-shadow: 0 8px 16px rgba(76, 175, 80, 0.2);
+            /* Soft green shadow */
+        }
+
+        .greeting {
+            font-size: 1.25rem;
+            margin: 0 0 12px 0;
+            font-weight: 500;
+        }
+
+        .sodium-status {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .sodium-label {
+            font-size: 0.9rem;
+            opacity: 0.9;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .sodium-value-wrapper {
+            display: flex;
+            align-items: baseline;
+            margin-top: 4px;
+        }
+
+        #remaining-sodium-val {
+            font-size: 3rem;
+            font-weight: 800;
+            line-height: 1;
+        }
+
+        .sodium-unit {
+            font-size: 1rem;
+            margin-left: 6px;
+            opacity: 0.9;
+        }
+
+        /* Warning Edge Case Section */
+        #warning-message {
+            display: none;
+            /* Hidden by default */
+            background-color: var(--danger-bg);
+            color: var(--danger-color);
+            padding: 20px;
+            border-radius: var(--border-radius);
+            margin-bottom: 24px;
+            border: 1px solid #ffcdd2;
+            text-align: center;
+            font-weight: 500;
+            box-shadow: 0 4px 12px rgba(229, 57, 53, 0.1);
+        }
+
+        .warning-icon {
+            font-size: 2rem;
+            margin-bottom: 8px;
+            display: block;
+        }
+
+        /* Restaurant List Section */
+        h2.section-title {
+            font-size: 1.2rem;
+            margin: 0 0 16px 0;
+            color: var(--text-color);
+        }
+
+        .restaurant-list {
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+
+        /* Card UI */
+        .card {
+            background-color: var(--card-bg);
+            border-radius: var(--border-radius);
+            padding: 20px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+            position: relative;
+            overflow: hidden;
+        }
+
+        /* Adds a subtle primary color accent to the left of each card */
+        .card::before {
+            content: '';
+            position: absolute;
+            left: 0;
+            top: 0;
+            bottom: 0;
+            width: 5px;
+            background-color: var(--primary-color);
+            border-radius: 4px 0 0 4px;
+        }
+
+        .card:active {
+            transform: scale(0.98);
+        }
+
+        /* 🔴 Style for items that exceed the remaining limit */
+        .card.cannot-eat {
+            opacity: 0.85;
+            border: 1px solid var(--danger-color);
+            background-color: #fffbfa;
+        }
+
+        .card.cannot-eat::before {
+            background-color: var(--danger-color);
+        }
+
+        .card.cannot-eat .card-menu-name {
+            color: var(--danger-color);
+        }
+
+        .card-menu-name {
+            font-size: 1.15rem;
+            font-weight: bold;
+            margin: 0 0 6px 0;
+            color: var(--text-color);
+        }
+
+        .card-restaurant-name {
+            font-size: 0.9rem;
+            color: var(--gray-text);
+            margin: 0 0 16px 0;
+            display: flex;
+            align-items: center;
+        }
+
+        .card-stats {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin-bottom: 20px;
+        }
+
+        .stat-item {
+            display: flex;
+            align-items: center;
+            background-color: var(--background-color);
+            padding: 6px 14px;
+            border-radius: 20px;
+            font-size: 0.85rem;
+            font-weight: 600;
+        }
+
+        .stat-icon {
+            margin-right: 6px;
+            font-size: 1rem;
+        }
+
+        .stat-sodium {
+            color: var(--warning-color);
+            /* Soft orange to highlight sodium context */
+            background-color: #fff3e0;
+        }
+
+        .stat-calories {
+            color: var(--primary-dark);
+        }
+
+        /* Call to action button */
+        .location-btn {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            width: 100%;
+            background-color: transparent;
+            color: var(--primary-color);
+            border: 2px solid var(--primary-color);
+            padding: 12px;
+            border-radius: 12px;
+            text-decoration: none;
+            font-weight: bold;
+            font-size: 1rem;
+            transition: all 0.2s ease;
+            box-sizing: border-box;
+        }
+
+        .location-btn:hover,
+        .location-btn:active {
+            background-color: var(--primary-color);
+            color: white;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div id="loading-overlay">
+        <div class="spinner"></div>
+        <div id="loading-text">Initializing LINE App...</div>
+    </div>
+
+    <div id="app-container">
+
+        <header>
+            <h1 class="greeting">Hello, <span id="user-display-name">Guest</span>! 👋</h1>
+            <div class="sodium-status">
+                <span class="sodium-label">Remaining Sodium limit</span>
+                <div class="sodium-value-wrapper">
+                    <span id="remaining-sodium-val">0</span>
+                    <span class="sodium-unit">mg</span>
+                </div>
+            </div>
+        </header>
+
+        <div id="warning-message">
+            <span class="warning-icon">⚠️</span>
+            You have exceeded your daily sodium limit! <br />
+            Please consider skipping salty meals for the rest of the day and drink plenty of water.
+        </div>
+
+        <div id="restaurant-section">
+            <h2 class="section-title">Healthy Options Nearby</h2>
+            <div class="restaurant-list" id="restaurant-list">
+            </div>
+        </div>
+
+    </div>
+
+    <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+    <script>
+        /**
+         * 1. LINE LIFF Integration Constants & State variables
+         */
+        const LIFF_ID = "2009632908-972TE5OM"; // 🔴 จุดที่ 1: ต้องแก้
+
+        // DOM Element References
+        const elements = {
+            loadingOverlay: document.getElementById('loading-overlay'),
+            loadingText: document.getElementById('loading-text'),
+            appContainer: document.getElementById('app-container'),
+            userDisplayName: document.getElementById('user-display-name'),
+            remainingSodium: document.getElementById('remaining-sodium-val'),
+            warningMessage: document.getElementById('warning-message'),
+            restaurantSection: document.getElementById('restaurant-section'),
+            restaurantList: document.getElementById('restaurant-list')
+        };
+
+        /**
+         * Lifecycle Init: Standard Execution flow
+         */
+        document.addEventListener('DOMContentLoaded', initializeLiff);
+
+        async function initializeLiff() {
+            try {
+                // Initialize LIFF
+                elements.loadingText.innerText = "Connecting to LINE...";
+                await liff.init({ liffId: LIFF_ID });
+
+                // If the user isn't logged in, log them in automatically
+                if (!liff.isLoggedIn()) {
+                    liff.login();
+                    return;
+                }
+
+                // Get User Profile
+                elements.loadingText.innerText = "Loading your profile...";
+                const profile = await liff.getProfile();
+                const userId = profile.userId;
+                const displayName = profile.displayName;
+
+                // Update customized Greeting
+                elements.userDisplayName.innerText = displayName;
+
+                // Fetch App API Data
+                elements.loadingText.innerText = "Finding healthy meals...";
+                await fetchRecommendations(userId);
+
+            } catch (error) {
+                console.error('LIFF Initialization failed:', error);
+
+                // Fallback for testing on PC browser
+                console.warn("LIFF Failed. Running Mock Auth for testing UI locally.");
+                elements.userDisplayName.innerText = "Developer View";
+                elements.loadingText.innerText = "Fetching with Mock User...";
+
+                // ใช้ Dummy ID สำหรับเทสบนคอม
+                await fetchRecommendations('test_user_123');
+            }
+        }
+
+        /**
+         * 2. Data Fetching (Supabase Integration)
+         */
+        // กำหนดค่าการเชื่อมต่อ Supabase
+        const SUPABASE_URL = 'https://arnxednuhrgowwikxccm.supabase.co';
+        const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFybnhlZG51aHJnb3d3aWt4Y2NtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQ2MzUzNjAsImV4cCI6MjA5MDIxMTM2MH0.WfCGZNm10RVHMERzuHbFncH0ArwSPc-qtgxPnBVcfJ4';
+        const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+        async function fetchRecommendations(userId) {
+            try {
+                // 1. หาว่าวันนี้เริ่มตั้งแต่กี่โมง เพื่อกรองข้อมูลเฉพาะวันนี้
+                const today = new Date();
+                today.setHours(0, 0, 0, 0);
+
+                // 2. ดึงประวัติการกินจากตาราง daily_records เฉพาะของ User นี้ และเฉพาะของวันนี้
+                const { data: records, error: recordError } = await supabaseClient
+                    .from('daily_records')
+                    .select('sodium_mg')
+                    .eq('user_id', userId)
+                    .gte('created_at', today.toISOString());
+
+                if (recordError) throw recordError;
+
+                // 3. เอาโซเดียมของวันนี้มารวมกัน แล้วเอาไปลบออกจากโควตา 2000
+                let consumedSodium = 0;
+                if (records && records.length > 0) {
+                    consumedSodium = records.reduce((sum, record) => sum + record.sodium_mg, 0);
+                }
+                const remainingSodium = 2000 - consumedSodium;
+
+                // 4. ดึงข้อมูลเมนูอาหาร จากตาราง restaurants ที่เราสร้างไว้
+                const { data: restaurantsData, error: menusError } = await supabaseClient
+                    .from('restaurants')
+                    .select('*');
+
+                if (menusError) throw menusError;
+
+                // 5. ปรับชื่อตัวแปรนิดหน่อยให้เข้ากับ UI
+                const formattedRestaurants = restaurantsData.map(rest => ({
+                    ...rest,
+                    location: rest.location_url // เปลี่ยนชื่อฟิลด์จาก location_url ให้ UI อ่านออก
+                }));
+
+                // ส่งค่าไปอัปเดตหน้าตา UI
+                renderApplication(remainingSodium, formattedRestaurants || []);
+            } catch (error) {
+                console.error("Supabase Fetch Error:", error);
+                elements.loadingText.innerText = "Error loading data. Please reload.";
+            }
+        }
+
+        /**
+         * 3. UI/UX Output Logic
+         */
+        function renderApplication(remainingSodium, restaurantsData) {
+            elements.remainingSodium.innerText = remainingSodium;
+
+            // EDGE CASE LOGIC: Has the user exceeded daily limits?
+            if (remainingSodium <= 0) {
+                elements.warningMessage.style.display = 'block';
+                elements.restaurantSection.style.display = 'none';
+            } else {
+                elements.warningMessage.style.display = 'none';
+                elements.restaurantSection.style.display = 'block';
+
+                elements.restaurantList.innerHTML = ''; // reset list
+
+                restaurantsData.forEach(item => {
+                    const card = document.createElement('div');
+                    const canEat = item.sodium_mg <= remainingSodium;
+
+                    card.className = 'card';
+                    if (!canEat) {
+                        card.classList.add('cannot-eat');
+                    }
+
+                    const warningText = !canEat ? '<span style="color:var(--danger-color); font-size: 0.85rem; font-weight: normal; margin-left: 8px;">(โซเดียมเกินโควตา!)</span>' : '';
+
+                    card.innerHTML = `
+                        <h3 class="card-menu-name">${item.menu_name} ${warningText}</h3>
+                        <p class="card-restaurant-name">
+                            <span style="margin-right:4px;">📍</span> ${item.restaurant_name}
+                        </p>
+                        
+                        <div class="card-stats">
+                            <div class="stat-item stat-sodium" style="${!canEat ? 'color: var(--danger-color); background-color: var(--danger-bg);' : ''}">
+                                <span class="stat-icon">🧂</span>
+                                ${item.sodium_mg} mg
+                            </div>
+                            <div class="stat-item stat-calories">
+                                <span class="stat-icon">🔥</span>
+                                ${item.calories_kcal || '-'} kcal
+                            </div>
+                        </div>
+
+                        <a href="${item.location}" class="location-btn" ${!canEat ? 'style="border-color:var(--danger-color); color:var(--danger-color);"' : ''} target="_blank" rel="noopener noreferrer">
+                            View on Map
+                        </a>
+                    `;
+                    elements.restaurantList.appendChild(card);
+                });
+            }
+
+            // Remove Loading Overlay to reveal the finished interface
+            elements.loadingOverlay.style.display = 'none';
+            elements.appContainer.style.display = 'block';
+        }
+
+    </script>
+</body>
+
+</html>
