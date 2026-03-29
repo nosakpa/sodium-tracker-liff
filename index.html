@@ -4,7 +4,10 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Healthy Restaurant Recommender</title>
+    <title>Salt Soulty: Healthy Map</title>
+    
+    <link href="https://api.mapbox.com/mapbox-gl-js/v3.1.2/mapbox-gl.css" rel="stylesheet">
+    
     <style>
         :root {
             --primary-color: #4CAF50;
@@ -31,277 +34,188 @@
         }
 
         #loading-overlay {
-            position: fixed;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
             background-color: rgba(255, 255, 255, 0.95);
-            display: flex;
-            flex-direction: column;
-            justify-content: center;
-            align-items: center;
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
             z-index: 1000;
         }
 
         .spinner {
-            border: 4px solid var(--gray-light);
-            border-top: 4px solid var(--primary-color);
-            border-radius: 50%;
-            width: 48px;
-            height: 48px;
-            animation: spin 1s linear infinite;
-            margin-bottom: 16px;
+            border: 4px solid var(--gray-light); border-top: 4px solid var(--primary-color);
+            border-radius: 50%; width: 48px; height: 48px;
+            animation: spin 1s linear infinite; margin-bottom: 16px;
         }
 
-        @keyframes spin {
-            0% { transform: rotate(0deg); }
-            100% { transform: rotate(360deg); }
-        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
 
-        #loading-text {
-            font-size: 1.1rem;
-            color: var(--gray-text);
-            font-weight: 500;
-        }
-
-        #app-container {
-            display: none;
-            max-width: 600px;
-            margin: 0 auto;
-            padding: 20px;
-        }
+        #app-container { display: none; max-width: 600px; margin: 0 auto; padding: 20px; }
 
         header {
             background: linear-gradient(135deg, var(--primary-color), var(--primary-dark));
-            color: white;
-            padding: 24px 20px;
-            border-radius: var(--border-radius);
-            margin-bottom: 24px;
-            box-shadow: 0 8px 16px rgba(76, 175, 80, 0.2);
+            color: white; padding: 24px 20px; border-radius: var(--border-radius);
+            margin-bottom: 24px; box-shadow: 0 8px 16px rgba(76, 175, 80, 0.2);
         }
 
-        .greeting {
-            font-size: 1.25rem;
-            margin: 0 0 12px 0;
-            font-weight: 500;
-        }
-
-        .sodium-status {
-            display: flex;
-            flex-direction: column;
-        }
-
-        .sodium-label {
-            font-size: 0.9rem;
-            opacity: 0.9;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-        }
-
-        .sodium-value-wrapper {
-            display: flex;
-            align-items: baseline;
-            margin-top: 4px;
-        }
-
-        #remaining-sodium-val {
-            font-size: 3rem;
-            font-weight: 800;
-            line-height: 1;
-        }
-
-        .sodium-unit {
-            font-size: 1rem;
-            margin-left: 6px;
-            opacity: 0.9;
-        }
+        .greeting { font-size: 1.25rem; margin: 0 0 12px 0; font-weight: 500; }
+        .sodium-status { display: flex; flex-direction: column; }
+        .sodium-label { font-size: 0.9rem; opacity: 0.9; text-transform: uppercase; letter-spacing: 0.5px; }
+        .sodium-value-wrapper { display: flex; align-items: baseline; margin-top: 4px; }
+        #remaining-sodium-val { font-size: 3rem; font-weight: 800; line-height: 1; }
+        .sodium-unit { font-size: 1rem; margin-left: 6px; opacity: 0.9; }
 
         #warning-message {
-            display: none;
-            background-color: var(--danger-bg);
-            color: var(--danger-color);
-            padding: 20px;
-            border-radius: var(--border-radius);
-            margin-bottom: 24px;
-            border: 1px solid #ffcdd2;
-            text-align: center;
-            font-weight: 500;
-            box-shadow: 0 4px 12px rgba(229, 57, 53, 0.1);
+            display: none; background-color: var(--danger-bg); color: var(--danger-color);
+            padding: 20px; border-radius: var(--border-radius); margin-bottom: 24px;
+            border: 1px solid #ffcdd2; text-align: center; font-weight: bold;
         }
 
-        .warning-icon {
-            font-size: 2rem;
-            margin-bottom: 8px;
-            display: block;
+        /* 📍 Map Styling */
+        #map-section { margin-bottom: 24px; }
+        #app-map {
+            width: 100%; height: 400px; border-radius: var(--border-radius);
+            border: 1px solid var(--gray-light); overflow: hidden;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.06);
         }
 
-        h2.section-title {
-            font-size: 1.2rem;
-            margin: 0 0 16px 0;
-            color: var(--text-color);
+        .custom-marker {
+            width: 24px; height: 24px; border: 2px solid white; border-radius: 50%;
+            cursor: pointer; box-shadow: 0 0 4px rgba(0,0,0,0.2);
+            display: flex; justify-content: center; align-items: center; font-size: 1rem;
         }
 
-        .restaurant-list {
-            display: flex;
-            flex-direction: column;
-            gap: 16px;
-        }
+        .restaurant-list { display: flex; flex-direction: column; gap: 16px; }
 
         .card {
-            background-color: var(--card-bg);
-            border-radius: var(--border-radius);
-            padding: 20px;
-            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
-            transition: transform 0.2s ease, box-shadow 0.2s ease;
-            position: relative;
-            overflow: hidden;
+            background-color: var(--card-bg); border-radius: var(--border-radius); padding: 20px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06); position: relative; overflow: hidden;
         }
 
         .card::before {
-            content: '';
-            position: absolute;
-            left: 0;
-            top: 0;
-            bottom: 0;
-            width: 5px;
-            background-color: var(--primary-color);
-            border-radius: 4px 0 0 4px;
+            content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 5px;
+            background-color: var(--primary-color); border-radius: 4px 0 0 4px;
         }
 
-        .card.cannot-eat {
-            opacity: 0.85;
-            border: 1px solid var(--danger-color);
-            background-color: #fffbfa;
-        }
-
+        .card.cannot-eat { opacity: 0.85; border: 1px solid var(--danger-color); background-color: #fffbfa; }
         .card.cannot-eat::before { background-color: var(--danger-color); }
-
-        .card-menu-name {
-            font-size: 1.15rem;
-            font-weight: bold;
-            margin: 0 0 6px 0;
-            color: var(--text-color);
-        }
-
-        .card-restaurant-name {
-            font-size: 0.9rem;
-            color: var(--gray-text);
-            margin: 0 0 16px 0;
-        }
-
-        .card-stats {
-            display: flex;
-            gap: 12px;
-            margin-bottom: 20px;
-        }
-
-        .stat-item {
-            background-color: var(--background-color);
-            padding: 6px 14px;
-            border-radius: 20px;
-            font-size: 0.85rem;
-            font-weight: 600;
-        }
-
+        .card-menu-name { font-size: 1.15rem; font-weight: bold; margin: 0 0 6px 0; }
+        .card-restaurant-name { font-size: 0.9rem; color: var(--gray-text); margin: 0 0 16px 0; }
+        
         .location-btn {
-            display: block;
-            text-align: center;
-            width: 100%;
-            color: var(--primary-color);
-            border: 2px solid var(--primary-color);
-            padding: 12px;
-            border-radius: 12px;
-            text-decoration: none;
-            font-weight: bold;
-            box-sizing: border-box;
+            display: block; text-align: center; width: 100%; color: var(--primary-color);
+            border: 2px solid var(--primary-color); padding: 12px; border-radius: 12px;
+            text-decoration: none; font-weight: bold; box-sizing: border-box; margin-top: 10px;
         }
+
+        .mapboxgl-popup-content { padding: 15px; border-radius: 12px; }
+        .mapboxgl-popup-content h3 { margin: 0 0 5px 0; font-size: 1rem; }
     </style>
 </head>
 
 <body>
     <div id="loading-overlay">
         <div class="spinner"></div>
-        <div id="loading-text">Initializing LINE App...</div>
+        <div id="loading-text">กำลังโหลดข้อมูลสุขภาพของหนู...</div>
     </div>
 
     <div id="app-container">
         <header>
-            <h1 class="greeting">Hello, <span id="user-display-name">Guest</span>! 👋</h1>
+            <h1 class="greeting">สวัสดีจ้ะ, <span id="user-display-name">คุณลูกค้า</span>! 👋</h1>
             <div class="sodium-status">
-                <span class="sodium-label">Remaining Sodium limit</span>
+                <span class="sodium-label">โควตาโซเดียมที่กินได้อีก</span>
                 <div class="sodium-value-wrapper">
                     <span id="remaining-sodium-val">0</span>
-                    <span class="sodium-unit">mg</span>
+                    <span class="sodium-unit">มก.</span>
                 </div>
             </div>
         </header>
 
         <div id="warning-message">
-            <span class="warning-icon">⚠️</span>
-            You have exceeded your daily sodium limit! <br />
-            Drink plenty of water and skip salty meals.
+            🚨 วันนี้หนูกินโซเดียมทะลุโควตาแล้วนะจ๊ะ! งดของเค็มแล้วดื่มน้ำเยอะๆ ด่วนเลย!
+        </div>
+
+        <div id="map-section">
+            <h2 class="section-title">พิกัดร้านอาหารสุขภาพ 📍</h2>
+            <div id="app-map"></div>
         </div>
 
         <div id="restaurant-section">
-            <h2 class="section-title">Healthy Options Nearby</h2>
+            <h2 class="section-title">รายชื่อเมนูที่ทานได้</h2>
             <div class="restaurant-list" id="restaurant-list"></div>
         </div>
     </div>
 
     <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="https://api.mapbox.com/mapbox-gl-js/v3.1.2/mapbox-gl.js"></script>
 
     <script>
+        // 🔑 ใส่ Token ของ Mapbox ที่หนูเพิ่งได้มา
+        mapboxgl.accessToken = 'pk.eyJ1Ijoibm9zYWtwYSIsImEiOiJjbW5jM2hjaG8weG5iMnFzYmJwM3Y3M2dtIn0.NQBnDp2X-U9UcjxNqQePqw';
+
+        // 🔑 ใส่ LIFF ID
         const LIFF_ID = "2009632908-972TE5OM";
+        
+        // 🔑 Supabase Connection
         const SUPABASE_URL = 'https://arnxednuhrgowwikxccm.supabase.co';
         const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFybnhlZG51aHJnb3d3aWt4Y2NtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQ2MzUzNjAsImV4cCI6MjA5MDIxMTM2MH0.WfCGZNm10RVHMERzuHbFncH0ArwSPc-qtgxPnBVcfJ4';
         const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
+        let appMap;
+        let mapMarkers = [];
+
         const elements = {
             loadingOverlay: document.getElementById('loading-overlay'),
-            loadingText: document.getElementById('loading-text'),
             appContainer: document.getElementById('app-container'),
             userDisplayName: document.getElementById('user-display-name'),
             remainingSodium: document.getElementById('remaining-sodium-val'),
             warningMessage: document.getElementById('warning-message'),
             restaurantSection: document.getElementById('restaurant-section'),
-            restaurantList: document.getElementById('restaurant-list')
+            restaurantList: document.getElementById('restaurant-list'),
+            mapSection: document.getElementById('map-section')
         };
 
-        document.addEventListener('DOMContentLoaded', initializeLiff);
+        document.addEventListener('DOMContentLoaded', initializeApp);
 
-        async function initializeLiff() {
+        async function initializeApp() {
             try {
-                elements.loadingText.innerText = "Connecting to LINE...";
+                // 1️⃣ เปิดใช้งาน LINE LIFF
                 await liff.init({ liffId: LIFF_ID });
-
+                
                 if (!liff.isLoggedIn()) {
                     liff.login();
                     return;
                 }
-
+                
+                // 2️⃣ ดึงข้อมูลโปรไฟล์จาก LINE
                 const profile = await liff.getProfile();
-                elements.userDisplayName.innerText = profile.displayName;
+                elements.userDisplayName.innerText = profile.displayName; // แสดงชื่อ LINE ของผู้ใช้บนเว็บ
 
+                // 3️⃣ เปิดแผนที่ (เริ่มซูมที่กรุงเทพ)
+                appMap = new mapboxgl.Map({
+                    container: 'app-map',
+                    style: 'mapbox://styles/mapbox/light-v11',
+                    center: [100.5018, 13.7563], 
+                    zoom: 12
+                });
+                appMap.addControl(new mapboxgl.NavigationControl());
+
+                // 4️⃣ โหลดข้อมูลการกินและร้านอาหาร โดยใช้ User ID ของ LINE
                 await fetchRecommendations(profile.userId);
 
             } catch (error) {
-                console.error('LIFF Init Error:', error);
-                // Fallback for PC testing
-                await fetchRecommendations('test_user_123');
+                console.error('Initialization failed:', error);
+                elements.loadingOverlay.innerHTML = `<p style="color:red; padding:20px;">ระบบมีปัญหาจ้ะ: ${error.message}</p>`;
             }
         }
 
         async function fetchRecommendations(userId) {
             try {
-                // 1. หาวันที่ปัจจุบัน (YYYY-MM-DD)
+                // เช็คยอดโซเดียมของวันนี้
                 const today = new Date();
                 const offset = today.getTimezoneOffset() * 60000;
                 const localDate = new Date(today.getTime() - offset);
                 const dateString = localDate.toISOString().split('T')[0];
 
-                // 2. ดึงข้อมูลจาก daily_records (ใช้ " " คร่อมคอลัมน์ตัวพิมพ์ใหญ่)
                 const { data: records, error: recordError } = await supabaseClient
                     .from('daily_records')
                     .select('"Sodium_mg"')
@@ -316,48 +230,90 @@
                 }
                 const remaining = 2000 - consumedSodium;
 
-                // 3. ดึงข้อมูลร้านอาหาร
+                // โหลดร้านอาหารและเมนูจาก Supabase
                 const { data: restaurants, error: restError } = await supabaseClient
                     .from('restaurants')
                     .select('*');
 
                 if (restError) throw restError;
 
+                // เริ่มสร้างหน้าตาเว็บ
                 renderApplication(remaining, restaurants || []);
 
             } catch (err) {
                 console.error("Fetch Error:", err);
-                elements.loadingText.innerText = "Error loading database...";
             }
         }
 
         function renderApplication(remaining, restaurants) {
             elements.remainingSodium.innerText = remaining;
 
+            // ถ้ายอดโซเดียมทะลุเป้า ให้ปิดร้านอาหาร ซ่อนแผนที่ แล้วโชว์คำเตือนสีแดง
             if (remaining <= 0) {
                 elements.warningMessage.style.display = 'block';
                 elements.restaurantSection.style.display = 'none';
-            } else {
-                elements.warningMessage.style.display = 'none';
-                elements.restaurantSection.style.display = 'block';
-                elements.restaurantList.innerHTML = '';
+                elements.mapSection.style.display = 'none';
+                elements.loadingOverlay.style.display = 'none';
+                elements.appContainer.style.display = 'block';
+                return;
+            }
 
-                restaurants.forEach(item => {
-                    const card = document.createElement('div');
-                    const canEat = item.sodium_mg <= remaining;
-                    card.className = canEat ? 'card' : 'card cannot-eat';
+            elements.warningMessage.style.display = 'none';
+            elements.restaurantSection.style.display = 'block';
+            elements.mapSection.style.display = 'block';
+            elements.restaurantList.innerHTML = '';
 
-                    card.innerHTML = `
-                        <h3 class="card-menu-name">${item.menu_name} ${canEat ? '' : '<small>(Over Limit)</small>'}</h3>
-                        <p class="card-restaurant-name">📍 ${item.restaurant_name}</p>
-                        <div class="card-stats">
-                            <div class="stat-item">🧂 ${item.sodium_mg} mg</div>
-                            <div class="stat-item">🔥 ${item.calories_kcal || '-'} kcal</div>
-                        </div>
-                        <a href="${item.location_url}" class="location-btn" target="_blank">View on Map</a>
+            // เคลียร์หมุดเก่าทิ้งก่อน
+            mapMarkers.forEach(marker => marker.remove());
+            mapMarkers = [];
+
+            const bounds = new mapboxgl.LngLatBounds();
+
+            restaurants.forEach(item => {
+                const canEat = item.sodium_mg <= remaining;
+
+                // 📦 ส่วนที่ 1: สร้างการ์ดร้านอาหารใน List
+                const card = document.createElement('div');
+                card.className = canEat ? 'card' : 'card cannot-eat';
+                card.innerHTML = `
+                    <h3 class="card-menu-name">${item.menu_name} ${canEat ? '' : '<small style="color:var(--danger-color);">(โซเดียมเกิน)</small>'}</h3>
+                    <p class="card-restaurant-name">📍 ${item.restaurant_name}</p>
+                    <div style="margin-bottom:15px; display:flex; gap:10px;">
+                        <span style="font-weight:600; font-size:0.9rem;">🧂 ${item.sodium_mg} มก.</span>
+                        <span style="font-weight:600; font-size:0.9rem;">🔥 ${item.calories_kcal || '-'} kcal</span>
+                    </div>
+                    <a href="${item.location_url}" class="location-btn" target="_blank">เปิดดูเส้นทางใน Google Maps</a>
+                `;
+                elements.restaurantList.appendChild(card);
+
+                // 📍 ส่วนที่ 2: สร้างหมุด (Marker) บน Mapbox
+                if (item.latitude && item.longitude) {
+                    const color = canEat ? '#4CAF50' : '#e53935'; 
+                    
+                    const el = document.createElement('div');
+                    el.className = 'custom-marker';
+                    el.style.backgroundColor = color;
+                    el.innerHTML = `<span style="color:white; font-size:1rem; font-weight:bold;">${canEat ? '✓' : '✗'}</span>`;
+
+                    const popupHTML = `
+                        <h3>${item.menu_name}</h3>
+                        <p style="margin:5px 0;">📍 ${item.restaurant_name}</p>
+                        <p style="margin:5px 0; color: #555;">🧂 โซเดียม ${item.sodium_mg} มก.</p>
                     `;
-                    elements.restaurantList.appendChild(card);
-                });
+                    
+                    const marker = new mapboxgl.Marker(el)
+                        .setLngLat([item.longitude, item.latitude])
+                        .setPopup(new mapboxgl.Popup({ offset: 25 }).setHTML(popupHTML))
+                        .addTo(appMap);
+                    
+                    mapMarkers.push(marker);
+                    bounds.extend([item.longitude, item.latitude]); // ขยายขอบเขตแม็บให้ครอบคลุมพิกัดนี้
+                }
+            });
+
+            // ปรับมุมกล้องของแผนที่อัตโนมัติให้เห็นหมุดทุกอัน
+            if (!bounds.isEmpty()) {
+                appMap.fitBounds(bounds, { padding: 50, maxZoom: 15 });
             }
 
             elements.loadingOverlay.style.display = 'none';
